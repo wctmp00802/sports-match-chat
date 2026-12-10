@@ -24,26 +24,49 @@ export const SPORTS_CATEGORIES = [
     ],
   },
   {
-    categoryId: "motor_basket_volley",
-    categoryName: "모터스포츠 / 농구 / 배구",
+    categoryId: "motor",
+    categoryName: "모터스포츠",
     tags: [
       { id: "f1", label: "F1", badgeLabel: "F1" },
+      { id: "motogp", label: "모토GP", badgeLabel: "모토GP" },
+      { id: "ralley", label: "랠리", badgeLabel: "랠리" },      
+      { id: "Indycar", label: "인디카", badgeLabel: "인디카" },      
+      { id: "motorsport_etc", label: "기타", badgeLabel: "모터스포츠·기타" },
+    ],
+  },
+    {
+    categoryId: "basket",
+    categoryName: "농구",
+    tags: [
       { id: "nba", label: "NBA", badgeLabel: "NBA" },
       { id: "kbl", label: "KBL", badgeLabel: "KBL" },
       { id: "wkbl", label: "WKBL", badgeLabel: "WKBL" },
+      { id: "basket_etc", label: "기타", badgeLabel: "농구·기타" },
+    ],
+  },
+    {
+    categoryId: "volley",
+    categoryName: "배구",
+    tags: [
       { id: "vleague_m", label: "V리그(남배)", badgeLabel: "V리그(남배)" },
       { id: "vleague_w", label: "V리그(여배)", badgeLabel: "V리그(여배)" },
-      { id: "motogp", label: "모토GP", badgeLabel: "모토GP" },
-      { id: "motorsport_etc", label: "기타 모터스포츠", badgeLabel: "기타 모터스포츠" },
+      { id: "volley_etc", label: "기타", badgeLabel: "배구·기타" },
     ],
   },
   {
     categoryId: "esports_etc",
-    categoryName: "e스포츠 / 기타 종목",
+    categoryName: "e스포츠",
     tags: [
-      { id: "lck", label: "LCK", badgeLabel: "LCK" },
+      { id: "lol", label: "리그오브레전드", badgeLabel: "리그오브레전드" },
       { id: "valorant", label: "발로란트", badgeLabel: "발로란트" },
       { id: "overwatch", label: "오버워치", badgeLabel: "오버워치" },
+      { id: "esports_etc", label: "기타", badgeLabel: "이스포츠·기타" },
+    ],
+  },
+    {
+    categoryId: "etc",
+    categoryName: "기타 종목",
+    tags: [
       { id: "tennis", label: "테니스", badgeLabel: "테니스" },
       { id: "badminton", label: "배드민턴", badgeLabel: "배드민턴" },
       { id: "golf", label: "골프", badgeLabel: "골프" },
