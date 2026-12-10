@@ -112,11 +112,11 @@ export default function BoardView({
 
       <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 6 }}>익명 게시판</h2>
       <p className="desc">
-        튕긴 사람끼리 찾아요. 글은 24시간 뒤 사라지고, 트위터 아이디(@아이디)는 쓸 수 있지만
+        익명으로 글을 작성 가능한 게시판입니다. 글은 24시간 뒤 사라지고, 트위터 아이디(@아이디)는 쓸 수 있지만
         링크와 전화번호는 올릴 수 없어요.
       </p>
       <p className="desc" style={{ fontWeight: 700 }}>
-        관심사를 1~3개 골라 주세요. 고른 관심사마다 글이 보여요. ({selectedTags.length}/3)
+        관심사를 고르면 관련 글이 보입니다. 관심사 선택은 최대 3개까지 가능합니다. ({selectedTags.length}/3)
       </p>
 
       <div className="tag-wrap">
@@ -141,7 +141,7 @@ export default function BoardView({
         maxLength={200}
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        placeholder="예: 방금 튕겼는데 KBO 얘기하실 분 @my_id"
+        placeholder="예: 방금 KBO 얘기하다가 튕겼어요ㅠㅠ @id"
       />
 
       {error && (
