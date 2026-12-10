@@ -113,8 +113,8 @@ export default function App() {
             <span className="counter-badge">선택 {selectedTags.length}/3</span>
           </div>
           <p className="desc">
-            같은 관심사를 가진 사람과 먼저 연결돼요. 최대 3개까지 고를 수 있어요.
-            고르지 않으면 아무나 랜덤으로 연결돼요.
+            같은 관심사를 가진 사람과 먼저 연결됩니다. 관심사 등록은 최대 3개까지 가능해요.
+            고르지 않을 경우 랜덤으로 연결돼요.
           </p>
           <div className="online-badge">지금 접속 중 · {onlineCount}명</div>
 
@@ -139,17 +139,16 @@ export default function App() {
           ))}
 
           <div className="notice-box">
-            대화는 익명으로 진행되며 서버에 저장되지 않아요. 개인 정보(이름, 연락처,
-            학교, 주소 등)는 공유하지 마세요. 이 서비스는 만 14세 이상만 이용할 수
-            있어요.
+            대화는 익명으로 진행되며 서버에 저장되지 않습니다. 트위터 아이디(@ )를 제외한 개인 정보는 공유하지 마세요. 이 서비스는 만 14세 이상만 이용할 수
+            있습니다.
           </div>
 
           <div className="action-stack">
             <button className="btn-soft" onClick={() => setView("BOARD")}>
-              튕겼다면 여기로
+              익명 게시판
             </button>
             <button className="btn-pink" onClick={startMatching}>
-              채팅시작
+              매칭 시작
             </button>
           </div>
         </>
