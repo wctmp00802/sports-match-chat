@@ -29,8 +29,8 @@ export const SPORTS_CATEGORIES = [
     tags: [
       { id: "f1", label: "F1", badgeLabel: "F1" },
       { id: "motogp", label: "모토GP", badgeLabel: "모토GP" },
-      { id: "ralley", label: "랠리", badgeLabel: "랠리" },      
-      { id: "Indycar", label: "인디카", badgeLabel: "인디카" },      
+      { id: "rally", label: "랠리", badgeLabel: "랠리" },      
+      { id: "indycar", label: "인디카", badgeLabel: "인디카" },      
       { id: "motorsport_etc", label: "기타", badgeLabel: "모터스포츠·기타" },
     ],
   },
@@ -54,7 +54,7 @@ export const SPORTS_CATEGORIES = [
     ],
   },
   {
-    categoryId: "esports_etc",
+    categoryId: "esports",
     categoryName: "e스포츠",
     tags: [
       { id: "lol", label: "리그오브레전드", badgeLabel: "리그오브레전드" },
