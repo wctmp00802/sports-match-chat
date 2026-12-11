@@ -3,7 +3,7 @@ import cors from "cors";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import crypto from "crypto";
-import { SPORTS_CATEGORIES, TAG_MAP } from "./sportsTags.js";
+import { TAG_MAP } from "./sportsTags.js";
 import { validatePostContent } from "./contentFilter.js";
 
 const app = express();
@@ -18,18 +18,18 @@ const io = new Server(httpServer, {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 let posts = []; // 24시간 익명 게시판
-const validRoomIds = new Set(SPORTS_CATEGORIES.map((c) => c.categoryId));
-const loungeMessages = new Map(); // categoryId -> Message[]
-SPORTS_CATEGORIES.forEach((c) => loungeMessages.set(c.categoryId, []));
+const validRoomIds = new Set(Object.keys(TAG_MAP)); // 세부 종목/리그별 방
+const loungeMessages = new Map(); // roomId(tag.id) -> Message[]
+validRoomIds.forEach((id) => loungeMessages.set(id, []));
 
 // 24시간 지난 게시글 및 라운지 메시지 자동 정리 (5분마다)
 setInterval(() => {
   const now = Date.now();
   posts = posts.filter((p) => p.expiresAt > now);
 
-  for (const [catId, list] of loungeMessages.entries()) {
+  for (const [roomId, list] of loungeMessages.entries()) {
     loungeMessages.set(
-      catId,
+      roomId,
       list.filter((m) => m.expiresAt > now)
     );
   }
@@ -37,9 +37,9 @@ setInterval(() => {
 
 function getRoomCounts() {
   const counts = {};
-  for (const cat of SPORTS_CATEGORIES) {
-    const room = io.sockets.adapter.rooms.get(`lounge:${cat.categoryId}`);
-    counts[cat.categoryId] = room ? room.size : 0;
+  for (const roomId of validRoomIds) {
+    const room = io.sockets.adapter.rooms.get(`lounge:${roomId}`);
+    counts[roomId] = room ? room.size : 0;
   }
   return counts;
 }
@@ -162,7 +162,7 @@ app.post("/api/posts/:id/report", (req, res) => {
   res.json({ ok: true, hidden: post.hidden });
 });
 
-// ----------------- Socket.io (종목별 공개 라운지) -----------------
+// ----------------- Socket.io (세부 종목별 공개 라운지) -----------------
 
 function leaveCurrentLounge(socket) {
   if (socket.data.loungeId) {
@@ -180,19 +180,19 @@ io.on("connection", (socket) => {
     broadcastStats();
   });
 
-  socket.on("join_lounge", ({ categoryId }) => {
-    if (!validRoomIds.has(categoryId)) return;
+  socket.on("join_lounge", ({ roomId }) => {
+    if (!validRoomIds.has(roomId)) return;
     leaveCurrentLounge(socket);
 
-    socket.join(`lounge:${categoryId}`);
-    socket.data.loungeId = categoryId;
+    socket.join(`lounge:${roomId}`);
+    socket.data.loungeId = roomId;
 
     const now = Date.now();
-    const history = (loungeMessages.get(categoryId) || [])
+    const history = (loungeMessages.get(roomId) || [])
       .filter((m) => !m.hidden && m.expiresAt > now)
       .map(({ reporters, ...rest }) => rest);
 
-    socket.emit("lounge_history", { categoryId, messages: history });
+    socket.emit("lounge_history", { roomId, messages: history });
     broadcastStats();
   });
 
@@ -201,8 +201,8 @@ io.on("connection", (socket) => {
     broadcastStats();
   });
 
-  socket.on("send_lounge_message", ({ categoryId, text }) => {
-    if (socket.data.loungeId !== categoryId) return;
+  socket.on("send_lounge_message", ({ roomId, text }) => {
+    if (socket.data.loungeId !== roomId) return;
 
     const check = validatePostContent(text, 300);
     if (!check.ok) {
@@ -222,17 +222,17 @@ io.on("connection", (socket) => {
       hidden: false,
     };
 
-    const list = loungeMessages.get(categoryId) || [];
+    const list = loungeMessages.get(roomId) || [];
     list.push(msg);
-    loungeMessages.set(categoryId, list);
+    loungeMessages.set(roomId, list);
 
     const { reporters, ...publicMsg } = msg;
-    io.to(`lounge:${categoryId}`).emit("receive_lounge_message", publicMsg);
+    io.to(`lounge:${roomId}`).emit("receive_lounge_message", publicMsg);
   });
 
-  socket.on("report_lounge_message", ({ categoryId, messageId }) => {
+  socket.on("report_lounge_message", ({ roomId, messageId }) => {
     const clientToken = socket.data.clientToken;
-    const list = loungeMessages.get(categoryId) || [];
+    const list = loungeMessages.get(roomId) || [];
     const target = list.find((m) => m.id === messageId && !m.hidden);
     if (!target || !clientToken) return;
 
@@ -244,7 +244,7 @@ io.on("connection", (socket) => {
     target.reporters.add(clientToken);
     if (target.reporters.size >= 3) {
       target.hidden = true;
-      io.to(`lounge:${categoryId}`).emit("lounge_message_hidden", { messageId });
+      io.to(`lounge:${roomId}`).emit("lounge_message_hidden", { messageId });
     }
     socket.emit("lounge_notice", { message: "신고가 접수되었어요." });
   });
