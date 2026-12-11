@@ -20,6 +20,7 @@ export default function BoardView({ serverUrl, session }) {
   const [commentDrafts, setCommentDrafts] = useState({});
   const [openFriendForm, setOpenFriendForm] = useState({});
   const [friendIdDrafts, setFriendIdDrafts] = useState({});
+  const [pendingCount, setPendingCount] = useState(0);
 
   const fetchPosts = async () => {
     const params = new URLSearchParams();
@@ -34,9 +35,32 @@ export default function BoardView({ serverUrl, session }) {
     }
   };
 
+  const fetchPendingCount = async () => {
+    const res = await fetch(`${serverUrl}/api/posts?mine=true`, {
+      headers: { "x-client-token": session.clientToken },
+    });
+    if (res.ok) {
+      const myPosts = await res.json();
+      const count = myPosts.reduce(
+        (sum, p) =>
+          sum +
+          (p.incomingRequests || []).filter((r) => r.status === "pending")
+            .length,
+        0
+      );
+      setPendingCount(count);
+    }
+  };
+
   useEffect(() => {
     fetchPosts();
   }, [filterTag, mineOnly]);
+
+  useEffect(() => {
+    fetchPendingCount();
+    const timer = setInterval(fetchPendingCount, 15000); // 15초마다 확인
+    return () => clearInterval(timer);
+  }, []);
 
   const toggleTag = (id) => {
     setSelectedTags((prev) => {
@@ -119,6 +143,7 @@ export default function BoardView({ serverUrl, session }) {
       return;
     }
     fetchPosts();
+    fetchPendingCount();
   };
 
   const handleAddComment = async (postId) => {
@@ -241,6 +266,7 @@ export default function BoardView({ serverUrl, session }) {
           onClick={() => setMineOnly((v) => !v)}
         >
           내 글만 보기
+          {pendingCount > 0 && <span className="red-badge">{pendingCount}</span>}
         </button>
       </div>
 
@@ -267,7 +293,6 @@ export default function BoardView({ serverUrl, session }) {
             <div className="post-content">{post.content}</div>
 
             <div className="post-actions">
-              {/* 다른 사람 글 & 아이디를 입력한 글일 때만 트친 신청 표시 */}
               {!post.isMine && post.hasTwitterId && !post.myRequest && (
                 <button
                   className="btn-friend"
@@ -312,7 +337,9 @@ export default function BoardView({ serverUrl, session }) {
             {/* 트친 신청 입력 폼 */}
             {openFriendForm[post.id] && !post.myRequest && (
               <div className="friend-box">
-                <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}>
+                <div
+                  style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}
+                >
                   작성자가 수락하면 서로의 X(트위터) 아이디가 공개돼요.
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
@@ -345,7 +372,8 @@ export default function BoardView({ serverUrl, session }) {
               post.myRequest.partnerTwitterId && (
                 <div className="friend-matched-box">
                   <span>
-                    트친 수락됨! <strong>{post.myRequest.partnerTwitterId}</strong>
+                    트친 수락됨!{" "}
+                    <strong>{post.myRequest.partnerTwitterId}</strong>
                   </span>
                   <a
                     className="x-link-btn"
