@@ -11,12 +11,15 @@ function formatRelative(ts) {
 export default function BoardView({ serverUrl, session }) {
   const [selectedTags, setSelectedTags] = useState([]);
   const [content, setContent] = useState("");
+  const [twitterId, setTwitterId] = useState(""); // 선택 입력
   const [filterTag, setFilterTag] = useState("all");
   const [mineOnly, setMineOnly] = useState(false);
   const [posts, setPosts] = useState([]);
   const [error, setError] = useState("");
   const [openComments, setOpenComments] = useState({});
   const [commentDrafts, setCommentDrafts] = useState({});
+  const [openFriendForm, setOpenFriendForm] = useState({});
+  const [friendIdDrafts, setFriendIdDrafts] = useState({});
 
   const fetchPosts = async () => {
     const params = new URLSearchParams();
@@ -55,6 +58,7 @@ export default function BoardView({ serverUrl, session }) {
         authorLabel: session.anonLabel,
         tags: selectedTags,
         content,
+        twitterId,
       }),
     });
     const data = await res.json();
@@ -63,7 +67,57 @@ export default function BoardView({ serverUrl, session }) {
       return;
     }
     setContent("");
+    setTwitterId("");
     setSelectedTags([]);
+    fetchPosts();
+  };
+
+  const handleSendFriendRequest = async (postId) => {
+    const idText = (friendIdDrafts[postId] || "").trim();
+    if (!idText) {
+      alert("본인의 트위터(X) 아이디를 입력해 주세요.");
+      return;
+    }
+
+    const res = await fetch(`${serverUrl}/api/posts/${postId}/friend-request`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-client-token": session.clientToken,
+      },
+      body: JSON.stringify({
+        requesterLabel: session.anonLabel,
+        twitterId: idText,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "신청에 실패했어요.");
+      return;
+    }
+    setFriendIdDrafts((prev) => ({ ...prev, [postId]: "" }));
+    setOpenFriendForm((prev) => ({ ...prev, [postId]: false }));
+    alert("트친 신청을 보냈어요! 작성자가 수락하면 서로의 아이디가 공개됩니다.");
+    fetchPosts();
+  };
+
+  const handleRespondRequest = async (postId, reqId, action) => {
+    const res = await fetch(
+      `${serverUrl}/api/posts/${postId}/friend-request/${reqId}/respond`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-token": session.clientToken,
+        },
+        body: JSON.stringify({ action }),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "처리에 실패했어요.");
+      return;
+    }
     fetchPosts();
   };
 
@@ -99,13 +153,16 @@ export default function BoardView({ serverUrl, session }) {
 
   return (
     <div>
-      <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 6 }}>익명 게시판</h2>
+      <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 6 }}>
+        익명 게시판
+      </h2>
       <p className="desc">
-        익명으로 글을 작성 가능한 게시판입니다. 글은 24시간 뒤 사라지고, 트위터 아이디(@아이디)는 쓸 수 있지만
-        링크와 전화번호는 올릴 수 없어요.
+        익명으로 글을 작성 가능한 게시판입니다. 글은 24시간 뒤 사라지고, 링크와
+        전화번호는 올릴 수 없어요.
       </p>
       <p className="desc" style={{ fontWeight: 700, color: "#0f172a" }}>
-        관심사를 고르면 관련 글이 보입니다. 관심사 선택은 최대 3개까지 가능합니다. ({selectedTags.length}/3)
+        관심사를 고르면 관련 글이 보입니다. 관심사 선택은 최대 3개까지 가능합니다. (
+        {selectedTags.length}/3)
       </p>
 
       <div className="tag-wrap">
@@ -130,11 +187,26 @@ export default function BoardView({ serverUrl, session }) {
         maxLength={200}
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        placeholder="예: 방금 KBO 얘기하다가 튕겼어요ㅠㅠ @id"
+        placeholder="예: KBO 같이 보실 분 구해요!"
+      />
+
+      <input
+        className="twitter-input"
+        maxLength={16}
+        value={twitterId}
+        onChange={(e) => setTwitterId(e.target.value)}
+        placeholder="트친 신청 받을 @아이디 (선택 · 비워두면 트친 신청 버튼이 안 떠요)"
       />
 
       {error && (
-        <p style={{ color: "#dc2626", fontSize: 12.5, marginTop: 6, fontWeight: 700 }}>
+        <p
+          style={{
+            color: "#dc2626",
+            fontSize: 12.5,
+            marginTop: 6,
+            fontWeight: 700,
+          }}
+        >
           {error}
         </p>
       )}
@@ -173,7 +245,10 @@ export default function BoardView({ serverUrl, session }) {
       </div>
 
       {posts.length === 0 ? (
-        <div className="post-card" style={{ textAlign: "center", color: "#64748b" }}>
+        <div
+          className="post-card"
+          style={{ textAlign: "center", color: "#64748b" }}
+        >
           아직 올라온 글이 없어요.
         </div>
       ) : (
@@ -182,7 +257,9 @@ export default function BoardView({ serverUrl, session }) {
             <div className="post-meta">
               <span>
                 <strong>{post.authorLabel}</strong> ·{" "}
-                {post.tags.map((id) => TAG_MAP[id]?.badgeLabel || id).join(" · ")}
+                {post.tags
+                  .map((id) => TAG_MAP[id]?.badgeLabel || id)
+                  .join(" · ")}
               </span>
               <span>{formatRelative(post.createdAt)}</span>
             </div>
@@ -190,19 +267,164 @@ export default function BoardView({ serverUrl, session }) {
             <div className="post-content">{post.content}</div>
 
             <div className="post-actions">
+              {/* 다른 사람 글 & 아이디를 입력한 글일 때만 트친 신청 표시 */}
+              {!post.isMine && post.hasTwitterId && !post.myRequest && (
+                <button
+                  className="btn-friend"
+                  onClick={() =>
+                    setOpenFriendForm((prev) => ({
+                      ...prev,
+                      [post.id]: !prev[post.id],
+                    }))
+                  }
+                >
+                  트친 신청
+                </button>
+              )}
+
+              {!post.isMine && post.myRequest?.status === "pending" && (
+                <span className="friend-badge">트친 신청 대기 중</span>
+              )}
+
+              {!post.isMine && post.myRequest?.status === "rejected" && (
+                <span className="friend-badge rejected">신청 거절됨</span>
+              )}
+
               <button
                 className="text-action"
                 onClick={() =>
-                  setOpenComments((prev) => ({ ...prev, [post.id]: !prev[post.id] }))
+                  setOpenComments((prev) => ({
+                    ...prev,
+                    [post.id]: !prev[post.id],
+                  }))
                 }
               >
                 댓글 쓰기 ({post.comments.length})
               </button>
-              <button className="text-action" onClick={() => handleReport(post.id)}>
+              <button
+                className="text-action"
+                onClick={() => handleReport(post.id)}
+              >
                 신고
               </button>
             </div>
 
+            {/* 트친 신청 입력 폼 */}
+            {openFriendForm[post.id] && !post.myRequest && (
+              <div className="friend-box">
+                <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}>
+                  작성자가 수락하면 서로의 X(트위터) 아이디가 공개돼요.
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    className="friend-inline-input"
+                    maxLength={16}
+                    value={friendIdDrafts[post.id] || ""}
+                    onChange={(e) =>
+                      setFriendIdDrafts((prev) => ({
+                        ...prev,
+                        [post.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="내 @아이디 입력"
+                  />
+                  <button
+                    className="btn-dark"
+                    style={{ padding: "6px 12px", fontSize: 12.5 }}
+                    onClick={() => handleSendFriendRequest(post.id)}
+                  >
+                    신청
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 신청자 입장: 수락 완료 시 상대방 아이디 공개 */}
+            {!post.isMine &&
+              post.myRequest?.status === "accepted" &&
+              post.myRequest.partnerTwitterId && (
+                <div className="friend-matched-box">
+                  <span>
+                    트친 수락됨! <strong>{post.myRequest.partnerTwitterId}</strong>
+                  </span>
+                  <a
+                    className="x-link-btn"
+                    href={`https://x.com/${post.myRequest.partnerTwitterId.replace(
+                      /^@/,
+                      ""
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    X 바로가기
+                  </a>
+                </div>
+              )}
+
+            {/* 작성자 입장: 받은 트친 신청 목록 */}
+            {post.isMine && post.incomingRequests?.length > 0 && (
+              <div className="friend-box">
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: "#0f172a",
+                    marginBottom: 6,
+                  }}
+                >
+                  받은 트친 신청 ({post.incomingRequests.length})
+                </div>
+                {post.incomingRequests.map((req) => (
+                  <div key={req.id} className="friend-req-row">
+                    {req.status === "pending" ? (
+                      <>
+                        <span style={{ fontSize: 13 }}>
+                          <strong>{req.requesterLabel}</strong>님의 트친 신청
+                        </span>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            className="btn-friend"
+                            onClick={() =>
+                              handleRespondRequest(post.id, req.id, "accept")
+                            }
+                          >
+                            수락
+                          </button>
+                          <button
+                            className="text-action"
+                            onClick={() =>
+                              handleRespondRequest(post.id, req.id, "reject")
+                            }
+                          >
+                            거절
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ fontSize: 13 }}>
+                          <strong>{req.requesterLabel}</strong> ·{" "}
+                          <strong>{req.requesterTwitterId}</strong>
+                        </span>
+                        <a
+                          className="x-link-btn"
+                          href={`https://x.com/${req.requesterTwitterId.replace(
+                            /^@/,
+                            ""
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          X 바로가기
+                        </a>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* 댓글 영역 */}
             {openComments[post.id] && (
               <div className="comment-box">
                 {post.comments.map((c) => (
