@@ -8,12 +8,7 @@ function formatRelative(ts) {
   return `${Math.floor(diffMin / 60)}시간 전`;
 }
 
-export default function BoardView({
-  serverUrl,
-  session,
-  onBack,
-  onRequestChat,
-}) {
+export default function BoardView({ serverUrl, session }) {
   const [selectedTags, setSelectedTags] = useState([]);
   const [content, setContent] = useState("");
   const [filterTag, setFilterTag] = useState("all");
@@ -104,18 +99,12 @@ export default function BoardView({
 
   return (
     <div>
-      <div className="board-top">
-        <button className="btn-soft" style={{ width: "auto", padding: "8px 16px" }} onClick={onBack}>
-          돌아가기
-        </button>
-      </div>
-
       <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 6 }}>익명 게시판</h2>
       <p className="desc">
         익명으로 글을 작성 가능한 게시판입니다. 글은 24시간 뒤 사라지고, 트위터 아이디(@아이디)는 쓸 수 있지만
         링크와 전화번호는 올릴 수 없어요.
       </p>
-      <p className="desc" style={{ fontWeight: 700 }}>
+      <p className="desc" style={{ fontWeight: 700, color: "#0f172a" }}>
         관심사를 고르면 관련 글이 보입니다. 관심사 선택은 최대 3개까지 가능합니다. ({selectedTags.length}/3)
       </p>
 
@@ -145,7 +134,7 @@ export default function BoardView({
       />
 
       {error && (
-        <p style={{ color: "#c92a2a", fontSize: 12.5, marginTop: 6, fontWeight: 700 }}>
+        <p style={{ color: "#dc2626", fontSize: 12.5, marginTop: 6, fontWeight: 700 }}>
           {error}
         </p>
       )}
@@ -184,7 +173,7 @@ export default function BoardView({
       </div>
 
       {posts.length === 0 ? (
-        <div className="post-card" style={{ textAlign: "center", color: "#557450" }}>
+        <div className="post-card" style={{ textAlign: "center", color: "#64748b" }}>
           아직 올라온 글이 없어요.
         </div>
       ) : (
@@ -201,14 +190,6 @@ export default function BoardView({
             <div className="post-content">{post.content}</div>
 
             <div className="post-actions">
-              {!post.isMine && (
-                <button
-                  className="btn-chat-req"
-                  onClick={() => onRequestChat(post.id)}
-                >
-                  채팅 신청 {post.isOnline ? "●" : ""}
-                </button>
-              )}
               <button
                 className="text-action"
                 onClick={() =>
@@ -233,7 +214,7 @@ export default function BoardView({
                   <input
                     style={{
                       flex: 1,
-                      border: "1px solid #cddcc9",
+                      border: "1px solid #e2e8f0",
                       borderRadius: 8,
                       padding: "6px 10px",
                       fontSize: 13,
