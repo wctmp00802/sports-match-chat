@@ -23,7 +23,7 @@ export default function App() {
   const session = useMemo(() => getOrCreateSession(), []);
   const socketRef = useRef(null);
 
-  const [tab, setTab] = useState("LOUNGE"); // LOUNGE | BOARD
+  const [tab, setTab] = useState("LOUNGE");
   const [showNotice, setShowNotice] = useState(true);
   const [onlineCount, setOnlineCount] = useState(0);
   const [roomCounts, setRoomCounts] = useState({});
@@ -43,8 +43,8 @@ export default function App() {
       setRoomCounts(rc || {});
     });
 
-    socket.on("lounge_history", ({ categoryId, messages }) => {
-      setActiveRoomId(categoryId);
+    socket.on("lounge_history", ({ roomId, messages }) => {
+      setActiveRoomId(roomId);
       setLoungeMessages(messages);
     });
 
@@ -62,8 +62,8 @@ export default function App() {
     return () => socket.disconnect();
   }, [session]);
 
-  const joinRoom = (categoryId) => {
-    socketRef.current?.emit("join_lounge", { categoryId });
+  const joinRoom = (roomId) => {
+    socketRef.current?.emit("join_lounge", { roomId });
   };
 
   const leaveRoom = () => {
@@ -111,13 +111,13 @@ export default function App() {
           onLeaveRoom={leaveRoom}
           onSendMessage={(text) =>
             socketRef.current?.emit("send_lounge_message", {
-              categoryId: activeRoomId,
+              roomId: activeRoomId,
               text,
             })
           }
           onReportMessage={(messageId) =>
             socketRef.current?.emit("report_lounge_message", {
-              categoryId: activeRoomId,
+              roomId: activeRoomId,
               messageId,
             })
           }
