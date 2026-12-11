@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { SPORTS_CATEGORIES } from "./sportsTags.js";
-import ChatView from "./components/ChatView.jsx";
+import LoungeView from "./components/LoungeView.jsx";
 import BoardView from "./components/BoardView.jsx";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:4000";
@@ -24,13 +23,12 @@ export default function App() {
   const session = useMemo(() => getOrCreateSession(), []);
   const socketRef = useRef(null);
 
-  const [view, setView] = useState("HOME"); // HOME | WAITING | CHATTING | BOARD
-  const [selectedTags, setSelectedTags] = useState([]);
+  const [tab, setTab] = useState("LOUNGE"); // LOUNGE | BOARD
+  const [showNotice, setShowNotice] = useState(true);
   const [onlineCount, setOnlineCount] = useState(0);
-  const [roomInfo, setRoomInfo] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [partnerLeft, setPartnerLeft] = useState(false);
-  const [incomingReq, setIncomingReq] = useState(null);
+  const [roomCounts, setRoomCounts] = useState({});
+  const [activeRoomId, setActiveRoomId] = useState(null);
+  const [loungeMessages, setLoungeMessages] = useState([]);
 
   useEffect(() => {
     const socket = io(SERVER_URL);
@@ -40,186 +38,114 @@ export default function App() {
       socket.emit("register_session", session);
     });
 
-    socket.on("online_count", (count) => setOnlineCount(count));
-
-    socket.on("match_found", (info) => {
-      setRoomInfo(info);
-      setMessages([]);
-      setPartnerLeft(false);
-      setIncomingReq(null);
-      setView("CHATTING");
+    socket.on("stats_update", ({ onlineCount: oc, roomCounts: rc }) => {
+      setOnlineCount(oc);
+      setRoomCounts(rc || {});
     });
 
-    socket.on("receive_message", (msg) => {
-      setMessages((prev) => [...prev, msg]);
+    socket.on("lounge_history", ({ categoryId, messages }) => {
+      setActiveRoomId(categoryId);
+      setLoungeMessages(messages);
     });
 
-    socket.on("partner_left", () => setPartnerLeft(true));
+    socket.on("receive_lounge_message", (msg) => {
+      setLoungeMessages((prev) => [...prev, msg]);
+    });
 
-    socket.on("incoming_chat_request", (req) => setIncomingReq(req));
-    socket.on("board_chat_sent", ({ message }) => alert(message));
-    socket.on("board_chat_error", ({ message }) => alert(message));
+    socket.on("lounge_message_hidden", ({ messageId }) => {
+      setLoungeMessages((prev) => prev.filter((m) => m.id !== messageId));
+    });
+
+    socket.on("lounge_error", ({ message }) => alert(message));
+    socket.on("lounge_notice", ({ message }) => alert(message));
 
     return () => socket.disconnect();
   }, [session]);
 
-  const toggleTag = (id) => {
-    setSelectedTags((prev) => {
-      if (prev.includes(id)) return prev.filter((t) => t !== id);
-      if (prev.length >= 3) return prev;
-      return [...prev, id];
-    });
+  const joinRoom = (categoryId) => {
+    socketRef.current?.emit("join_lounge", { categoryId });
   };
 
-  const startMatching = () => {
-    socketRef.current?.emit("join_queue", { tags: selectedTags });
-    setView("WAITING");
+  const leaveRoom = () => {
+    socketRef.current?.emit("leave_lounge");
+    setActiveRoomId(null);
+    setLoungeMessages([]);
   };
 
-  const cancelMatching = () => {
-    socketRef.current?.emit("cancel_queue");
-    setView("HOME");
+  const handleTabChange = (nextTab) => {
+    if (nextTab === "BOARD" && activeRoomId) {
+      leaveRoom();
+    }
+    setTab(nextTab);
   };
-
-  const sendMessage = (text) => {
-    if (!roomInfo) return;
-    socketRef.current?.emit("send_message", { roomId: roomInfo.roomId, text });
-  };
-
-  const leaveChat = () => {
-    socketRef.current?.emit("leave_room");
-    setRoomInfo(null);
-    setView("HOME");
-  };
-
-  const statusLabel = {
-    HOME: "대기 중",
-    WAITING: "매칭 중...",
-    CHATTING: "채팅 중",
-    BOARD: "익명 게시판",
-  }[view];
 
   return (
     <div className="app-shell">
       <header className="top-bar">
-        <h1>스포츠 랜덤 트친 사귀기</h1>
-        <span className="status-text">{statusLabel}</span>
+        <h1>스포츠 라운지</h1>
+        <span className="status-text">접속 중 {onlineCount}명</span>
       </header>
 
-      {view === "HOME" && (
-        <>
-          <div className="section-header">
-            <h2>관심사를 골라 주세요</h2>
-            <span className="counter-badge">선택 {selectedTags.length}/3</span>
-          </div>
-          <p className="desc">
-            같은 관심사를 가진 사람과 먼저 연결됩니다. 관심사 등록은 최대 3개까지 가능해요.
-            고르지 않을 경우 랜덤으로 연결돼요.
-          </p>
-          <div className="online-badge">지금 접속 중 · {onlineCount}명</div>
+      <nav className="tab-bar">
+        <button
+          className={`tab-btn ${tab === "LOUNGE" ? "active" : ""}`}
+          onClick={() => handleTabChange("LOUNGE")}
+        >
+          공개 라운지
+        </button>
+        <button
+          className={`tab-btn ${tab === "BOARD" ? "active" : ""}`}
+          onClick={() => handleTabChange("BOARD")}
+        >
+          트친소 게시판
+        </button>
+      </nav>
 
-          {SPORTS_CATEGORIES.map((cat) => (
-            <div key={cat.categoryId} className="category-block">
-              <div className="category-title">{cat.categoryName}</div>
-              <div className="tag-grid">
-                {cat.tags.map((tag) => (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    className={`tag-pill ${
-                      selectedTags.includes(tag.id) ? "selected" : ""
-                    }`}
-                    onClick={() => toggleTag(tag.id)}
-                  >
-                    {tag.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-
-          <div className="notice-box">
-            대화는 익명으로 진행되며 서버에 저장되지 않습니다. 트위터 아이디(@ )를 제외한 개인 정보는 공유하지 마세요. 이 서비스는 만 14세 이상만 이용할 수
-            있습니다.
-          </div>
-
-          <div className="action-stack">
-            <button className="btn-soft" onClick={() => setView("BOARD")}>
-              익명 게시판
-            </button>
-            <button className="btn-pink" onClick={startMatching}>
-              매칭 시작
-            </button>
-          </div>
-        </>
-      )}
-
-      {view === "WAITING" && (
-        <div className="waiting-card">
-          <div className="spinner" />
-          <h3 style={{ marginBottom: 8 }}>비슷한 스포츠 팬을 찾고 있어요...</h3>
-          <p className="desc" style={{ marginBottom: 20 }}>
-            10초 이상 기다리면 같은 종목군, 20초가 지나면 전체 랜덤으로 범위를 넓혀요.
-          </p>
-          <button className="btn-soft" onClick={cancelMatching}>
-            매칭 취소
-          </button>
-        </div>
-      )}
-
-      {view === "CHATTING" && roomInfo && (
-        <ChatView
-          roomInfo={roomInfo}
-          messages={messages}
-          partnerLeft={partnerLeft}
-          mySocketId={socketRef.current?.id}
-          onSend={sendMessage}
-          onLeave={leaveChat}
-          onRematch={startMatching}
-        />
-      )}
-
-      {view === "BOARD" && (
-        <BoardView
-          serverUrl={SERVER_URL}
-          session={session}
-          onBack={() => setView("HOME")}
-          onRequestChat={(postId) =>
-            socketRef.current?.emit("request_board_chat", { postId })
+      {tab === "LOUNGE" ? (
+        <LoungeView
+          activeRoomId={activeRoomId}
+          roomCounts={roomCounts}
+          messages={loungeMessages}
+          myToken={session.clientToken}
+          onJoinRoom={joinRoom}
+          onLeaveRoom={leaveRoom}
+          onSendMessage={(text) =>
+            socketRef.current?.emit("send_lounge_message", {
+              categoryId: activeRoomId,
+              text,
+            })
+          }
+          onReportMessage={(messageId) =>
+            socketRef.current?.emit("report_lounge_message", {
+              categoryId: activeRoomId,
+              messageId,
+            })
           }
         />
+      ) : (
+        <BoardView serverUrl={SERVER_URL} session={session} />
       )}
 
-      {incomingReq && (
+      {showNotice && (
         <div className="modal-backdrop">
-          <div className="modal-card">
-            <h3 style={{ marginBottom: 8 }}>채팅 신청이 왔어요!</h3>
-            <p className="desc">
-              <strong>{incomingReq.fromLabel}</strong>님이 게시판 글을 보고 대화를
-              신청했어요.
-            </p>
-            <p style={{ fontSize: 12, color: "#666" }}>
-              "{incomingReq.postPreview}..."
-            </p>
-            <div className="modal-actions">
-              <button
-                className="btn-soft"
-                onClick={() => setIncomingReq(null)}
-              >
-                거절
-              </button>
-              <button
-                className="btn-pink"
-                style={{ padding: 12 }}
-                onClick={() =>
-                  socketRef.current?.emit("accept_board_chat", {
-                    fromSocketId: incomingReq.fromSocketId,
-                  })
-                }
-              >
-                수락하기
-              </button>
+          <div className="modal-card notice-modal">
+            <h3 className="notice-modal-title">안내</h3>
+            <div className="notice-modal-body">
+              <p>안녕하세요.</p>
+              <p>
+                본 사이트는 &lt;청소년 유해매체&gt; 관련 법에 의해 익명 1:1 채팅
+                기능을 삭제하고, 익명 게시판과 익명 그룹 채팅 형식으로
+                개편되었습니다.
+              </p>
+              <p>이용에 불편을 드려 죄송합니다.</p>
             </div>
+            <button
+              className="btn-pink"
+              style={{ marginTop: 18, padding: "12px" }}
+              onClick={() => setShowNotice(false)}
+            >
+              확인
+            </button>
           </div>
         </div>
       )}
