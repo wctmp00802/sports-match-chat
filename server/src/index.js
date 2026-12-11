@@ -3,8 +3,7 @@ import cors from "cors";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import crypto from "crypto";
-import matcher from "./matcher.js";
-import { TAG_MAP } from "./sportsTags.js";
+import { SPORTS_CATEGORIES, TAG_MAP } from "./sportsTags.js";
 import { validatePostContent } from "./contentFilter.js";
 
 const app = express();
@@ -17,14 +16,40 @@ const io = new Server(httpServer, {
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-let posts = []; // 24시간 휘발성 익명 게시판 저장소
-const tokenToSocket = new Map(); // clientToken -> socketId
 
-// 만료된 게시글 자동 정리 (5분마다)
+let posts = []; // 24시간 익명 게시판
+const validRoomIds = new Set(SPORTS_CATEGORIES.map((c) => c.categoryId));
+const loungeMessages = new Map(); // categoryId -> Message[]
+SPORTS_CATEGORIES.forEach((c) => loungeMessages.set(c.categoryId, []));
+
+// 24시간 지난 게시글 및 라운지 메시지 자동 정리 (5분마다)
 setInterval(() => {
   const now = Date.now();
   posts = posts.filter((p) => p.expiresAt > now);
+
+  for (const [catId, list] of loungeMessages.entries()) {
+    loungeMessages.set(
+      catId,
+      list.filter((m) => m.expiresAt > now)
+    );
+  }
 }, 5 * 60 * 1000);
+
+function getRoomCounts() {
+  const counts = {};
+  for (const cat of SPORTS_CATEGORIES) {
+    const room = io.sockets.adapter.rooms.get(`lounge:${cat.categoryId}`);
+    counts[cat.categoryId] = room ? room.size : 0;
+  }
+  return counts;
+}
+
+function broadcastStats() {
+  io.emit("stats_update", {
+    onlineCount: io.engine.clientsCount,
+    roomCounts: getRoomCounts(),
+  });
+}
 
 // ----------------- REST API (익명 게시판) -----------------
 
@@ -42,7 +67,6 @@ app.get("/api/posts", (req, res) => {
     active = active.filter((p) => p.authorToken === clientToken);
   }
 
-  // 클라이언트에 authorToken 원본은 노출하지 않고 isMine / isOnline만 전달
   const sanitized = active.map((p) => ({
     id: p.id,
     authorLabel: p.authorLabel,
@@ -56,7 +80,6 @@ app.get("/api/posts", (req, res) => {
       createdAt: c.createdAt,
     })),
     isMine: p.authorToken === clientToken,
-    isOnline: tokenToSocket.has(p.authorToken),
   }));
 
   res.json(sanitized);
@@ -133,145 +156,107 @@ app.post("/api/posts/:id/report", (req, res) => {
 
   post.reporters.add(clientToken);
   if (post.reporters.size >= 3) {
-    post.hidden = true; // 3회 이상 신고 누적 시 자동 숨김
+    post.hidden = true;
   }
 
   res.json({ ok: true, hidden: post.hidden });
 });
 
-// ----------------- Socket.io (매칭 & 실시간 채팅) -----------------
+// ----------------- Socket.io (종목별 공개 라운지) -----------------
 
-function leaveCurrentRoom(socket) {
-  const roomId = socket.data.roomId;
-  if (roomId) {
-    socket.to(roomId).emit("partner_left");
-    socket.leave(roomId);
-    socket.data.roomId = null;
+function leaveCurrentLounge(socket) {
+  if (socket.data.loungeId) {
+    socket.leave(`lounge:${socket.data.loungeId}`);
+    socket.data.loungeId = null;
   }
 }
 
-// 1초마다 대기열 스캔하여 매칭 성사
-setInterval(() => {
-  const pairs = matcher.findMatches();
-  pairs.forEach(({ userA, userB, commonLabels, matchType }) => {
-    const socketA = io.sockets.sockets.get(userA.socketId);
-    const socketB = io.sockets.sockets.get(userB.socketId);
-    if (!socketA || !socketB) return;
-
-    const roomId = `room_${crypto.randomUUID()}`;
-    socketA.join(roomId);
-    socketB.join(roomId);
-    socketA.data.roomId = roomId;
-    socketB.data.roomId = roomId;
-
-    io.to(roomId).emit("match_found", {
-      roomId,
-      commonLabels,
-      matchType,
-    });
-  });
-}, 1000);
-
 io.on("connection", (socket) => {
-  io.emit("online_count", io.engine.clientsCount);
+  broadcastStats();
 
   socket.on("register_session", ({ clientToken, anonLabel }) => {
     socket.data.clientToken = clientToken;
-    socket.data.anonLabel = anonLabel;
-    tokenToSocket.set(clientToken, socket.id);
-    io.emit("online_count", io.engine.clientsCount);
+    socket.data.anonLabel = anonLabel || "익명";
+    broadcastStats();
   });
 
-  socket.on("join_queue", ({ tags }) => {
-    leaveCurrentRoom(socket);
-    matcher.add(socket.id, Array.isArray(tags) ? tags : []);
+  socket.on("join_lounge", ({ categoryId }) => {
+    if (!validRoomIds.has(categoryId)) return;
+    leaveCurrentLounge(socket);
+
+    socket.join(`lounge:${categoryId}`);
+    socket.data.loungeId = categoryId;
+
+    const now = Date.now();
+    const history = (loungeMessages.get(categoryId) || [])
+      .filter((m) => !m.hidden && m.expiresAt > now)
+      .map(({ reporters, ...rest }) => rest);
+
+    socket.emit("lounge_history", { categoryId, messages: history });
+    broadcastStats();
   });
 
-  socket.on("cancel_queue", () => {
-    matcher.remove(socket.id);
+  socket.on("leave_lounge", () => {
+    leaveCurrentLounge(socket);
+    broadcastStats();
   });
 
-  socket.on("send_message", ({ roomId, text }) => {
-    const clean = (text || "").trim();
-    if (!clean || socket.data.roomId !== roomId) return;
-    io.to(roomId).emit("receive_message", {
-      senderId: socket.id,
-      text: clean.slice(0, 500),
-      timestamp: Date.now(),
-    });
-  });
+  socket.on("send_lounge_message", ({ categoryId, text }) => {
+    if (socket.data.loungeId !== categoryId) return;
 
-  socket.on("leave_room", () => {
-    matcher.remove(socket.id);
-    leaveCurrentRoom(socket);
-  });
-
-  // 게시판에서 '채팅 신청' 클릭 시 작성자에게 실시간 초대
-  socket.on("request_board_chat", ({ postId }) => {
-    const post = posts.find((p) => p.id === postId && !p.hidden);
-    if (!post) {
-      socket.emit("board_chat_error", { message: "삭제되었거나 만료된 글이에요." });
+    const check = validatePostContent(text, 300);
+    if (!check.ok) {
+      socket.emit("lounge_error", { message: check.reason });
       return;
     }
 
-    const targetSocketId = tokenToSocket.get(post.authorToken);
-    if (!targetSocketId) {
-      socket.emit("board_chat_error", { message: "작성자가 현재 오프라인 상태예요." });
-      return;
-    }
-    if (targetSocketId === socket.id) {
-      socket.emit("board_chat_error", { message: "본인 글에는 채팅을 신청할 수 없어요." });
-      return;
-    }
+    const now = Date.now();
+    const msg = {
+      id: `msg_${crypto.randomUUID()}`,
+      senderToken: socket.data.clientToken,
+      senderLabel: socket.data.anonLabel || "익명",
+      text: check.content,
+      timestamp: now,
+      expiresAt: now + DAY_MS,
+      reporters: new Set(),
+      hidden: false,
+    };
 
-    io.to(targetSocketId).emit("incoming_chat_request", {
-      fromSocketId: socket.id,
-      fromLabel: socket.data.anonLabel || "익명",
-      postPreview: post.content.slice(0, 30),
-    });
+    const list = loungeMessages.get(categoryId) || [];
+    list.push(msg);
+    loungeMessages.set(categoryId, list);
 
-    socket.emit("board_chat_sent", { message: "상대방에게 채팅 신청을 보냈어요!" });
+    const { reporters, ...publicMsg } = msg;
+    io.to(`lounge:${categoryId}`).emit("receive_lounge_message", publicMsg);
   });
 
-  socket.on("accept_board_chat", ({ fromSocketId }) => {
-    const requester = io.sockets.sockets.get(fromSocketId);
-    if (!requester) {
-      socket.emit("board_chat_error", { message: "신청한 상대방이 나갔어요." });
+  socket.on("report_lounge_message", ({ categoryId, messageId }) => {
+    const clientToken = socket.data.clientToken;
+    const list = loungeMessages.get(categoryId) || [];
+    const target = list.find((m) => m.id === messageId && !m.hidden);
+    if (!target || !clientToken) return;
+
+    if (target.reporters.has(clientToken)) {
+      socket.emit("lounge_error", { message: "이미 신고한 메시지예요." });
       return;
     }
 
-    matcher.remove(socket.id);
-    matcher.remove(requester.id);
-    leaveCurrentRoom(socket);
-    leaveCurrentRoom(requester);
-
-    const roomId = `board_${crypto.randomUUID()}`;
-    socket.join(roomId);
-    requester.join(roomId);
-    socket.data.roomId = roomId;
-    requester.data.roomId = roomId;
-
-    io.to(roomId).emit("match_found", {
-      roomId,
-      commonLabels: ["게시판 연결"],
-      matchType: "게시판 채팅",
-    });
+    target.reporters.add(clientToken);
+    if (target.reporters.size >= 3) {
+      target.hidden = true;
+      io.to(`lounge:${categoryId}`).emit("lounge_message_hidden", { messageId });
+    }
+    socket.emit("lounge_notice", { message: "신고가 접수되었어요." });
   });
 
   socket.on("disconnect", () => {
-    matcher.remove(socket.id);
-    leaveCurrentRoom(socket);
-    if (
-      socket.data.clientToken &&
-      tokenToSocket.get(socket.data.clientToken) === socket.id
-    ) {
-      tokenToSocket.delete(socket.data.clientToken);
-    }
-    io.emit("online_count", io.engine.clientsCount);
+    leaveCurrentLounge(socket);
+    broadcastStats();
   });
 });
 
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {
-  console.log(`Sports Match Server running on http://localhost:${PORT}`);
+  console.log(`Sports Lounge Server running on http://localhost:${PORT}`);
+});
 });
