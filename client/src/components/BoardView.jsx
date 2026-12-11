@@ -8,10 +8,10 @@ function formatRelative(ts) {
   return `${Math.floor(diffMin / 60)}시간 전`;
 }
 
-export default function BoardView({ serverUrl, session }) {
+export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
   const [selectedTags, setSelectedTags] = useState([]);
   const [content, setContent] = useState("");
-  const [twitterId, setTwitterId] = useState(""); // 선택 입력
+  const [twitterId, setTwitterId] = useState("");
   const [filterTag, setFilterTag] = useState("all");
   const [mineOnly, setMineOnly] = useState(false);
   const [posts, setPosts] = useState([]);
@@ -20,7 +20,8 @@ export default function BoardView({ serverUrl, session }) {
   const [commentDrafts, setCommentDrafts] = useState({});
   const [openFriendForm, setOpenFriendForm] = useState({});
   const [friendIdDrafts, setFriendIdDrafts] = useState({});
-  const [pendingCount, setPendingCount] = useState(0);
+  const [editingPostId, setEditingPostId] = useState(null);
+  const [editDraft, setEditDraft] = useState("");
 
   const fetchPosts = async () => {
     const params = new URLSearchParams();
@@ -35,32 +36,9 @@ export default function BoardView({ serverUrl, session }) {
     }
   };
 
-  const fetchPendingCount = async () => {
-    const res = await fetch(`${serverUrl}/api/posts?mine=true`, {
-      headers: { "x-client-token": session.clientToken },
-    });
-    if (res.ok) {
-      const myPosts = await res.json();
-      const count = myPosts.reduce(
-        (sum, p) =>
-          sum +
-          (p.incomingRequests || []).filter((r) => r.status === "pending")
-            .length,
-        0
-      );
-      setPendingCount(count);
-    }
-  };
-
   useEffect(() => {
     fetchPosts();
-  }, [filterTag, mineOnly]);
-
-  useEffect(() => {
-    fetchPendingCount();
-    const timer = setInterval(fetchPendingCount, 15000); // 15초마다 확인
-    return () => clearInterval(timer);
-  }, []);
+  }, [filterTag, mineOnly, pendingReqCount]);
 
   const toggleTag = (id) => {
     setSelectedTags((prev) => {
@@ -93,6 +71,39 @@ export default function BoardView({ serverUrl, session }) {
     setContent("");
     setTwitterId("");
     setSelectedTags([]);
+    fetchPosts();
+  };
+
+  const handleSaveEdit = async (postId) => {
+    const res = await fetch(`${serverUrl}/api/posts/${postId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "x-client-token": session.clientToken,
+      },
+      body: JSON.stringify({ content: editDraft }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "수정에 실패했어요.");
+      return;
+    }
+    setEditingPostId(null);
+    setEditDraft("");
+    fetchPosts();
+  };
+
+  const handleDeletePost = async (postId) => {
+    if (!window.confirm("이 게시글을 삭제할까요?")) return;
+    const res = await fetch(`${serverUrl}/api/posts/${postId}`, {
+      method: "DELETE",
+      headers: { "x-client-token": session.clientToken },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "삭제에 실패했어요.");
+      return;
+    }
     fetchPosts();
   };
 
@@ -143,7 +154,6 @@ export default function BoardView({ serverUrl, session }) {
       return;
     }
     fetchPosts();
-    fetchPendingCount();
   };
 
   const handleAddComment = async (postId) => {
@@ -163,6 +173,23 @@ export default function BoardView({ serverUrl, session }) {
       return;
     }
     setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+    fetchPosts();
+  };
+
+  const handleDeleteComment = async (postId, commentId) => {
+    if (!window.confirm("댓글을 삭제할까요?")) return;
+    const res = await fetch(
+      `${serverUrl}/api/posts/${postId}/comments/${commentId}`,
+      {
+        method: "DELETE",
+        headers: { "x-client-token": session.clientToken },
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "삭제에 실패했어요.");
+      return;
+    }
     fetchPosts();
   };
 
@@ -266,7 +293,9 @@ export default function BoardView({ serverUrl, session }) {
           onClick={() => setMineOnly((v) => !v)}
         >
           내 글만 보기
-          {pendingCount > 0 && <span className="red-badge">{pendingCount}</span>}
+          {pendingReqCount > 0 && (
+            <span className="notif-badge">{pendingReqCount}</span>
+          )}
         </button>
       </div>
 
@@ -290,7 +319,36 @@ export default function BoardView({ serverUrl, session }) {
               <span>{formatRelative(post.createdAt)}</span>
             </div>
 
-            <div className="post-content">{post.content}</div>
+            {editingPostId === post.id ? (
+              <div style={{ marginBottom: 10 }}>
+                <textarea
+                  className="board-textarea"
+                  maxLength={200}
+                  value={editDraft}
+                  onChange={(e) => setEditDraft(e.target.value)}
+                />
+                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <button
+                    className="btn-dark"
+                    style={{ padding: "6px 12px", fontSize: 12.5 }}
+                    onClick={() => handleSaveEdit(post.id)}
+                  >
+                    저장
+                  </button>
+                  <button
+                    className="text-action"
+                    onClick={() => {
+                      setEditingPostId(null);
+                      setEditDraft("");
+                    }}
+                  >
+                    취소
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="post-content">{post.content}</div>
+            )}
 
             <div className="post-actions">
               {!post.isMine && post.hasTwitterId && !post.myRequest && (
@@ -326,20 +384,39 @@ export default function BoardView({ serverUrl, session }) {
               >
                 댓글 쓰기 ({post.comments.length})
               </button>
-              <button
-                className="text-action"
-                onClick={() => handleReport(post.id)}
-              >
-                신고
-              </button>
+
+              {post.isMine ? (
+                <>
+                  <button
+                    className="text-action"
+                    onClick={() => {
+                      setEditingPostId(post.id);
+                      setEditDraft(post.content);
+                    }}
+                  >
+                    수정
+                  </button>
+                  <button
+                    className="text-action"
+                    style={{ color: "#dc2626" }}
+                    onClick={() => handleDeletePost(post.id)}
+                  >
+                    삭제
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="text-action"
+                  onClick={() => handleReport(post.id)}
+                >
+                  신고
+                </button>
+              )}
             </div>
 
-            {/* 트친 신청 입력 폼 */}
             {openFriendForm[post.id] && !post.myRequest && (
               <div className="friend-box">
-                <div
-                  style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}
-                >
+                <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}>
                   작성자가 수락하면 서로의 X(트위터) 아이디가 공개돼요.
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
@@ -366,14 +443,12 @@ export default function BoardView({ serverUrl, session }) {
               </div>
             )}
 
-            {/* 신청자 입장: 수락 완료 시 상대방 아이디 공개 */}
             {!post.isMine &&
               post.myRequest?.status === "accepted" &&
               post.myRequest.partnerTwitterId && (
                 <div className="friend-matched-box">
                   <span>
-                    트친 수락됨!{" "}
-                    <strong>{post.myRequest.partnerTwitterId}</strong>
+                    트친 수락됨! <strong>{post.myRequest.partnerTwitterId}</strong>
                   </span>
                   <a
                     className="x-link-btn"
@@ -389,7 +464,6 @@ export default function BoardView({ serverUrl, session }) {
                 </div>
               )}
 
-            {/* 작성자 입장: 받은 트친 신청 목록 */}
             {post.isMine && post.incomingRequests?.length > 0 && (
               <div className="friend-box">
                 <div
@@ -452,12 +526,22 @@ export default function BoardView({ serverUrl, session }) {
               </div>
             )}
 
-            {/* 댓글 영역 */}
             {openComments[post.id] && (
               <div className="comment-box">
                 {post.comments.map((c) => (
-                  <div key={c.id} className="comment-item">
-                    <strong>{c.authorLabel}</strong>: {c.content}
+                  <div key={c.id} className="comment-item comment-row">
+                    <span>
+                      <strong>{c.authorLabel}</strong>: {c.content}
+                    </span>
+                    {c.isMine && (
+                      <button
+                        className="text-action"
+                        style={{ fontSize: 11.5, color: "#dc2626" }}
+                        onClick={() => handleDeleteComment(post.id, c.id)}
+                      >
+                        삭제
+                      </button>
+                    )}
                   </div>
                 ))}
                 <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
