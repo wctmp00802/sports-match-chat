@@ -461,3 +461,96 @@ body {
   flex-direction: column;
   gap: 8px;
 }
+
+/* 트친 신청 기능 */
+.twitter-input {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  background: var(--bg-card);
+  outline: none;
+}
+
+.twitter-input:focus {
+  border-color: var(--accent);
+}
+
+.btn-friend {
+  background: var(--accent);
+  color: var(--white);
+  border: none;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.friend-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: #eff6ff;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.friend-badge.rejected {
+  color: var(--text-sub);
+  background: var(--bg-soft);
+}
+
+.friend-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border-radius: 10px;
+}
+
+.friend-inline-input {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  background: var(--bg-card);
+}
+
+.friend-req-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.friend-req-row:first-of-type {
+  border-top: none;
+}
+
+.friend-matched-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #1e3a8a;
+}
+
+.x-link-btn {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--white);
+  background: var(--dark-btn);
+  padding: 5px 10px;
+  border-radius: 7px;
+  text-decoration: none;
+}
