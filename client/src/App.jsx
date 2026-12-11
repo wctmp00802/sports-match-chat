@@ -22,6 +22,7 @@ function getOrCreateSession() {
 export default function App() {
   const session = useMemo(() => getOrCreateSession(), []);
   const socketRef = useRef(null);
+  const activeRoomRef = useRef(null);
 
   const [tab, setTab] = useState("LOUNGE");
   const [showNotice, setShowNotice] = useState(true);
@@ -29,18 +30,33 @@ export default function App() {
   const [roomCounts, setRoomCounts] = useState({});
   const [activeRoomId, setActiveRoomId] = useState(null);
   const [loungeMessages, setLoungeMessages] = useState([]);
+  const [pendingReqCount, setPendingReqCount] = useState(0);
 
   useEffect(() => {
-    const socket = io(SERVER_URL);
+    activeRoomRef.current = activeRoomId;
+  }, [activeRoomId]);
+
+  useEffect(() => {
+    const socket = io(SERVER_URL, {
+      transports: ["websocket", "polling"],
+    });
     socketRef.current = socket;
 
     socket.on("connect", () => {
       socket.emit("register_session", session);
+      // 서버 재부팅 후 재연결 시 보던 라운지 자동 재입장
+      if (activeRoomRef.current) {
+        socket.emit("join_lounge", { roomId: activeRoomRef.current });
+      }
     });
 
     socket.on("stats_update", ({ onlineCount: oc, roomCounts: rc }) => {
       setOnlineCount(oc);
       setRoomCounts(rc || {});
+    });
+
+    socket.on("pending_requests_count", ({ count }) => {
+      setPendingReqCount(count || 0);
     });
 
     socket.on("lounge_history", ({ roomId, messages }) => {
@@ -49,7 +65,7 @@ export default function App() {
     });
 
     socket.on("receive_lounge_message", (msg) => {
-      setLoungeMessages((prev) => [...prev, msg]);
+      setLoungeMessages((prev) => [...prev.slice(-99), msg]);
     });
 
     socket.on("lounge_message_hidden", ({ messageId }) => {
@@ -98,6 +114,9 @@ export default function App() {
           onClick={() => handleTabChange("BOARD")}
         >
           트친소 게시판
+          {pendingReqCount > 0 && (
+            <span className="notif-badge">{pendingReqCount}</span>
+          )}
         </button>
       </nav>
 
@@ -123,7 +142,11 @@ export default function App() {
           }
         />
       ) : (
-        <BoardView serverUrl={SERVER_URL} session={session} />
+        <BoardView
+          serverUrl={SERVER_URL}
+          session={session}
+          pendingReqCount={pendingReqCount}
+        />
       )}
 
       {showNotice && (
