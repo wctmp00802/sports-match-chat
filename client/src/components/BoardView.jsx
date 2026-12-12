@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { supabase } from "../supabaseClient.js";
+import { validateContent } from "../contentFilter.js";
 import { SPORTS_CATEGORIES, TAG_MAP } from "../sportsTags.js";
 
 function formatRelative(ts) {
@@ -8,7 +10,11 @@ function formatRelative(ts) {
   return `${Math.floor(diffMin / 60)}시간 전`;
 }
 
-export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
+export default function BoardView({
+  session,
+  pendingReqCount = 0,
+  onRefreshPending,
+}) {
   const [selectedTags, setSelectedTags] = useState([]);
   const [content, setContent] = useState("");
   const [twitterId, setTwitterId] = useState("");
@@ -24,21 +30,19 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
   const [editDraft, setEditDraft] = useState("");
 
   const fetchPosts = async () => {
-    const params = new URLSearchParams();
-    if (filterTag !== "all") params.set("tag", filterTag);
-    if (mineOnly) params.set("mine", "true");
-
-    const res = await fetch(`${serverUrl}/api/posts?${params.toString()}`, {
-      headers: { "x-client-token": session.clientToken },
+    const { data, error: rpcErr } = await supabase.rpc("get_posts", {
+      p_token: session.clientToken,
+      p_tag: filterTag,
+      p_mine: mineOnly,
     });
-    if (res.ok) {
-      setPosts(await res.json());
+    if (!rpcErr && Array.isArray(data)) {
+      setPosts(data);
     }
   };
 
   useEffect(() => {
     fetchPosts();
-  }, [filterTag, mineOnly, pendingReqCount]);
+  }, [filterTag, mineOnly]);
 
   const toggleTag = (id) => {
     setSelectedTags((prev) => {
@@ -50,22 +54,26 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
 
   const handleSubmitPost = async () => {
     setError("");
-    const res = await fetch(`${serverUrl}/api/posts`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-client-token": session.clientToken,
-      },
-      body: JSON.stringify({
-        authorLabel: session.anonLabel,
-        tags: selectedTags,
-        content,
-        twitterId,
-      }),
+    if (selectedTags.length === 0) {
+      setError("관심사를 1~3개 골라 주세요.");
+      return;
+    }
+    const check = validateContent(content, 200);
+    if (!check.ok) {
+      setError(check.reason);
+      return;
+    }
+
+    const { data, error: rpcErr } = await supabase.rpc("create_post", {
+      p_token: session.clientToken,
+      p_author_label: session.anonLabel,
+      p_tags: selectedTags,
+      p_content: check.content,
+      p_twitter_id: twitterId || null,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "등록에 실패했어요.");
+
+    if (rpcErr || data?.error) {
+      setError(data?.error || "등록에 실패했어요.");
       return;
     }
     setContent("");
@@ -75,17 +83,18 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
   };
 
   const handleSaveEdit = async (postId) => {
-    const res = await fetch(`${serverUrl}/api/posts/${postId}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        "x-client-token": session.clientToken,
-      },
-      body: JSON.stringify({ content: editDraft }),
+    const check = validateContent(editDraft, 200);
+    if (!check.ok) {
+      alert(check.reason);
+      return;
+    }
+    const { data } = await supabase.rpc("update_post", {
+      p_token: session.clientToken,
+      p_post_id: postId,
+      p_content: check.content,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || "수정에 실패했어요.");
+    if (data?.error) {
+      alert(data.error);
       return;
     }
     setEditingPostId(null);
@@ -95,16 +104,16 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
 
   const handleDeletePost = async (postId) => {
     if (!window.confirm("이 게시글을 삭제할까요?")) return;
-    const res = await fetch(`${serverUrl}/api/posts/${postId}`, {
-      method: "DELETE",
-      headers: { "x-client-token": session.clientToken },
+    const { data } = await supabase.rpc("delete_post", {
+      p_token: session.clientToken,
+      p_post_id: postId,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || "삭제에 실패했어요.");
+    if (data?.error) {
+      alert(data.error);
       return;
     }
     fetchPosts();
+    onRefreshPending?.();
   };
 
   const handleSendFriendRequest = async (postId) => {
@@ -113,21 +122,14 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
       alert("본인의 트위터(X) 아이디를 입력해 주세요.");
       return;
     }
-
-    const res = await fetch(`${serverUrl}/api/posts/${postId}/friend-request`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-client-token": session.clientToken,
-      },
-      body: JSON.stringify({
-        requesterLabel: session.anonLabel,
-        twitterId: idText,
-      }),
+    const { data } = await supabase.rpc("send_friend_request", {
+      p_token: session.clientToken,
+      p_post_id: postId,
+      p_requester_label: session.anonLabel,
+      p_twitter_id: idText,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || "신청에 실패했어요.");
+    if (data?.error) {
+      alert(data.error);
       return;
     }
     setFriendIdDrafts((prev) => ({ ...prev, [postId]: "" }));
@@ -137,38 +139,33 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
   };
 
   const handleRespondRequest = async (postId, reqId, action) => {
-    const res = await fetch(
-      `${serverUrl}/api/posts/${postId}/friend-request/${reqId}/respond`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-client-token": session.clientToken,
-        },
-        body: JSON.stringify({ action }),
-      }
-    );
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || "처리에 실패했어요.");
+    const { data } = await supabase.rpc("respond_friend_request", {
+      p_token: session.clientToken,
+      p_post_id: postId,
+      p_req_id: reqId,
+      p_action: action,
+    });
+    if (data?.error) {
+      alert(data.error);
       return;
     }
     fetchPosts();
+    onRefreshPending?.();
   };
 
   const handleAddComment = async (postId) => {
-    const text = (commentDrafts[postId] || "").trim();
-    if (!text) return;
-    const res = await fetch(`${serverUrl}/api/posts/${postId}/comments`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-client-token": session.clientToken,
-      },
-      body: JSON.stringify({ authorLabel: session.anonLabel, content: text }),
+    const check = validateContent(commentDrafts[postId], 120);
+    if (!check.ok) {
+      alert(check.reason);
+      return;
+    }
+    const { data } = await supabase.rpc("add_comment", {
+      p_token: session.clientToken,
+      p_post_id: postId,
+      p_author_label: session.anonLabel,
+      p_content: check.content,
     });
-    const data = await res.json();
-    if (!res.ok) {
+    if (data?.error) {
       alert(data.error);
       return;
     }
@@ -178,28 +175,24 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
 
   const handleDeleteComment = async (postId, commentId) => {
     if (!window.confirm("댓글을 삭제할까요?")) return;
-    const res = await fetch(
-      `${serverUrl}/api/posts/${postId}/comments/${commentId}`,
-      {
-        method: "DELETE",
-        headers: { "x-client-token": session.clientToken },
-      }
-    );
-    const data = await res.json();
-    if (!res.ok) {
-      alert(data.error || "삭제에 실패했어요.");
+    const { data } = await supabase.rpc("delete_comment", {
+      p_token: session.clientToken,
+      p_post_id: postId,
+      p_comment_id: commentId,
+    });
+    if (data?.error) {
+      alert(data.error);
       return;
     }
     fetchPosts();
   };
 
   const handleReport = async (postId) => {
-    const res = await fetch(`${serverUrl}/api/posts/${postId}/report`, {
-      method: "POST",
-      headers: { "x-client-token": session.clientToken },
+    const { data } = await supabase.rpc("report_post", {
+      p_token: session.clientToken,
+      p_post_id: postId,
     });
-    const data = await res.json();
-    alert(res.ok ? "신고가 접수되었어요." : data.error);
+    alert(data?.error || "신고가 접수되었어요.");
     fetchPosts();
   };
 
@@ -251,14 +244,7 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
       />
 
       {error && (
-        <p
-          style={{
-            color: "#dc2626",
-            fontSize: 12.5,
-            marginTop: 6,
-            fontWeight: 700,
-          }}
-        >
+        <p style={{ color: "#dc2626", fontSize: 12.5, marginTop: 6, fontWeight: 700 }}>
           {error}
         </p>
       )}
@@ -300,10 +286,7 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
       </div>
 
       {posts.length === 0 ? (
-        <div
-          className="post-card"
-          style={{ textAlign: "center", color: "#64748b" }}
-        >
+        <div className="post-card" style={{ textAlign: "center", color: "#64748b" }}>
           아직 올라온 글이 없어요.
         </div>
       ) : (
@@ -312,9 +295,7 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
             <div className="post-meta">
               <span>
                 <strong>{post.authorLabel}</strong> ·{" "}
-                {post.tags
-                  .map((id) => TAG_MAP[id]?.badgeLabel || id)
-                  .join(" · ")}
+                {post.tags.map((id) => TAG_MAP[id]?.badgeLabel || id).join(" · ")}
               </span>
               <span>{formatRelative(post.createdAt)}</span>
             </div>
@@ -354,227 +335,3 @@ export default function BoardView({ serverUrl, session, pendingReqCount = 0 }) {
               {!post.isMine && post.hasTwitterId && !post.myRequest && (
                 <button
                   className="btn-friend"
-                  onClick={() =>
-                    setOpenFriendForm((prev) => ({
-                      ...prev,
-                      [post.id]: !prev[post.id],
-                    }))
-                  }
-                >
-                  트친 신청
-                </button>
-              )}
-
-              {!post.isMine && post.myRequest?.status === "pending" && (
-                <span className="friend-badge">트친 신청 대기 중</span>
-              )}
-
-              {!post.isMine && post.myRequest?.status === "rejected" && (
-                <span className="friend-badge rejected">신청 거절됨</span>
-              )}
-
-              <button
-                className="text-action"
-                onClick={() =>
-                  setOpenComments((prev) => ({
-                    ...prev,
-                    [post.id]: !prev[post.id],
-                  }))
-                }
-              >
-                댓글 쓰기 ({post.comments.length})
-              </button>
-
-              {post.isMine ? (
-                <>
-                  <button
-                    className="text-action"
-                    onClick={() => {
-                      setEditingPostId(post.id);
-                      setEditDraft(post.content);
-                    }}
-                  >
-                    수정
-                  </button>
-                  <button
-                    className="text-action"
-                    style={{ color: "#dc2626" }}
-                    onClick={() => handleDeletePost(post.id)}
-                  >
-                    삭제
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="text-action"
-                  onClick={() => handleReport(post.id)}
-                >
-                  신고
-                </button>
-              )}
-            </div>
-
-            {openFriendForm[post.id] && !post.myRequest && (
-              <div className="friend-box">
-                <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}>
-                  작성자가 수락하면 서로의 X(트위터) 아이디가 공개돼요.
-                </div>
-                <div style={{ display: "flex", gap: 6 }}>
-                  <input
-                    className="friend-inline-input"
-                    maxLength={16}
-                    value={friendIdDrafts[post.id] || ""}
-                    onChange={(e) =>
-                      setFriendIdDrafts((prev) => ({
-                        ...prev,
-                        [post.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="내 @아이디 입력"
-                  />
-                  <button
-                    className="btn-dark"
-                    style={{ padding: "6px 12px", fontSize: 12.5 }}
-                    onClick={() => handleSendFriendRequest(post.id)}
-                  >
-                    신청
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {!post.isMine &&
-              post.myRequest?.status === "accepted" &&
-              post.myRequest.partnerTwitterId && (
-                <div className="friend-matched-box">
-                  <span>
-                    트친 수락됨! <strong>{post.myRequest.partnerTwitterId}</strong>
-                  </span>
-                  <a
-                    className="x-link-btn"
-                    href={`https://x.com/${post.myRequest.partnerTwitterId.replace(
-                      /^@/,
-                      ""
-                    )}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    X 바로가기
-                  </a>
-                </div>
-              )}
-
-            {post.isMine && post.incomingRequests?.length > 0 && (
-              <div className="friend-box">
-                <div
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: "#0f172a",
-                    marginBottom: 6,
-                  }}
-                >
-                  받은 트친 신청 ({post.incomingRequests.length})
-                </div>
-                {post.incomingRequests.map((req) => (
-                  <div key={req.id} className="friend-req-row">
-                    {req.status === "pending" ? (
-                      <>
-                        <span style={{ fontSize: 13 }}>
-                          <strong>{req.requesterLabel}</strong>님의 트친 신청
-                        </span>
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <button
-                            className="btn-friend"
-                            onClick={() =>
-                              handleRespondRequest(post.id, req.id, "accept")
-                            }
-                          >
-                            수락
-                          </button>
-                          <button
-                            className="text-action"
-                            onClick={() =>
-                              handleRespondRequest(post.id, req.id, "reject")
-                            }
-                          >
-                            거절
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span style={{ fontSize: 13 }}>
-                          <strong>{req.requesterLabel}</strong> ·{" "}
-                          <strong>{req.requesterTwitterId}</strong>
-                        </span>
-                        <a
-                          className="x-link-btn"
-                          href={`https://x.com/${req.requesterTwitterId.replace(
-                            /^@/,
-                            ""
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          X 바로가기
-                        </a>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {openComments[post.id] && (
-              <div className="comment-box">
-                {post.comments.map((c) => (
-                  <div key={c.id} className="comment-item comment-row">
-                    <span>
-                      <strong>{c.authorLabel}</strong>: {c.content}
-                    </span>
-                    {c.isMine && (
-                      <button
-                        className="text-action"
-                        style={{ fontSize: 11.5, color: "#dc2626" }}
-                        onClick={() => handleDeleteComment(post.id, c.id)}
-                      >
-                        삭제
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                  <input
-                    style={{
-                      flex: 1,
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 8,
-                      padding: "6px 10px",
-                      fontSize: 13,
-                    }}
-                    value={commentDrafts[post.id] || ""}
-                    onChange={(e) =>
-                      setCommentDrafts((prev) => ({
-                        ...prev,
-                        [post.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="댓글을 입력하세요..."
-                  />
-                  <button
-                    className="btn-dark"
-                    style={{ padding: "6px 12px", fontSize: 12.5 }}
-                    onClick={() => handleAddComment(post.id)}
-                  >
-                    등록
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        ))
-      )}
-    </div>
-  );
-}
