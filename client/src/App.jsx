@@ -102,6 +102,21 @@ export default function App() {
         <span className="status-text">접속 중 {onlineCount}명</span>
       </header>
 
+      <div className="shutdown-banner">
+        <div className="shutdown-title">🚨 서비스 운영 중단 안내</div>
+        <p className="shutdown-text">
+          예상보다 많은 분들이 찾아주신 덕분에 무료 서버의 트래픽 한도를 모두
+          소진하여, 아쉽게도 서비스 운영이 중단되었습니다.
+        </p>
+        <p className="shutdown-text">
+          개인이 무료 플랜으로 운영하던 작은 공간이라 비용 부담으로 트래픽 한도를
+          늘리기 어려운 점 너그러이 양해 부탁드립니다.
+        </p>
+        <p className="shutdown-thanks">
+          그동안 이용해 주시고 함께 즐겨주신 모든 분들께 진심으로 감사드립니다!
+        </p>
+      </div>
+
       <nav className="tab-bar">
         <button
           className={`tab-btn ${tab === "LOUNGE" ? "active" : ""}`}
