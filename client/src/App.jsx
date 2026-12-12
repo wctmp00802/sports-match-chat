@@ -22,6 +22,7 @@ export default function App() {
   const session = useMemo(() => getOrCreateSession(), []);
   const presenceChannelRef = useRef(null);
   const lastSendRef = useRef(0);
+  const lastTsRef = useRef(0);
 
   const [tab, setTab] = useState("LOUNGE");
   const [showNotice, setShowNotice] = useState(true);
@@ -38,7 +39,6 @@ export default function App() {
     if (typeof data === "number") setPendingReqCount(data);
   };
 
-  // 1. 전체 접속자 수 & 방별 인원수 (Supabase Presence)
   useEffect(() => {
     refreshPendingCount();
 
@@ -70,15 +70,32 @@ export default function App() {
     };
   }, [session.clientToken]);
 
-  // 2. 방 입장 시 최근 30개 메시지 조회 + 실시간 구독
   useEffect(() => {
     if (!activeRoomId) {
       setLoungeMessages([]);
+      lastTsRef.current = 0;
       return;
     }
 
     let cancelled = false;
     const now = Date.now();
+
+    const mergeMessage = (prev, incoming) => {
+      if (prev.some((m) => m.id === incoming.id)) return prev;
+      const localIdx = prev.findIndex(
+        (m) =>
+          String(m.id).startsWith("local_") &&
+          m.senderLabel === incoming.senderLabel &&
+          m.text === incoming.text &&
+          Math.abs(m.timestamp - incoming.timestamp) < 10000
+      );
+      if (localIdx !== -1) {
+        const copy = [...prev];
+        copy[localIdx] = incoming;
+        return copy;
+      }
+      return [...prev.slice(-99), incoming];
+    };
 
     supabase
       .from("lounge_messages")
@@ -97,6 +114,9 @@ export default function App() {
           text: m.text,
           timestamp: m.timestamp,
         }));
+        if (list.length > 0) {
+          lastTsRef.current = list[list.length - 1].timestamp;
+        }
         setLoungeMessages(list);
       });
 
@@ -113,16 +133,18 @@ export default function App() {
         (payload) => {
           const m = payload.new;
           if (m.hidden) return;
-          setLoungeMessages((prev) => [
-            ...prev.slice(-99),
-            {
+          if (m.timestamp > lastTsRef.current) {
+            lastTsRef.current = m.timestamp;
+          }
+          setLoungeMessages((prev) =>
+            mergeMessage(prev, {
               id: m.id,
               senderToken: m.sender_label,
               senderLabel: m.sender_label,
               text: m.text,
               timestamp: m.timestamp,
-            },
-          ]);
+            })
+          );
         }
       )
       .on(
@@ -143,8 +165,36 @@ export default function App() {
       )
       .subscribe();
 
+    const pollTimer = setInterval(async () => {
+      const { data } = await supabase
+        .from("lounge_messages")
+        .select("id, sender_token, sender_label, text, timestamp")
+        .eq("room_id", activeRoomId)
+        .eq("hidden", false)
+        .gt("timestamp", lastTsRef.current)
+        .order("timestamp", { ascending: true })
+        .limit(30);
+
+      if (cancelled || !data || data.length === 0) return;
+      lastTsRef.current = data[data.length - 1].timestamp;
+      setLoungeMessages((prev) => {
+        let next = prev;
+        data.forEach((m) => {
+          next = mergeMessage(next, {
+            id: m.id,
+            senderToken: m.sender_label,
+            senderLabel: m.sender_label,
+            text: m.text,
+            timestamp: m.timestamp,
+          });
+        });
+        return next;
+      });
+    }, 3000);
+
     return () => {
       cancelled = true;
+      clearInterval(pollTimer);
       supabase.removeChannel(roomChannel);
     };
   }, [activeRoomId]);
@@ -176,16 +226,31 @@ export default function App() {
       alert(check.reason);
       return;
     }
-    lastSendRef.current = Date.now();
+    const now = Date.now();
+    lastSendRef.current = now;
+
     const { data, error } = await supabase.rpc("send_lounge_message", {
       p_token: session.clientToken,
       p_room_id: activeRoomId,
       p_sender_label: session.anonLabel,
       p_text: check.content,
     });
+
     if (error || data?.error) {
-      alert(data?.error || "메시지 전송에 실패했어요.");
+      alert(data?.error || error?.message || "메시지 전송에 실패했어요.");
+      return;
     }
+
+    setLoungeMessages((prev) => [
+      ...prev.slice(-99),
+      {
+        id: `local_${now}`,
+        senderToken: session.anonLabel,
+        senderLabel: session.anonLabel,
+        text: check.content,
+        timestamp: now,
+      },
+    ]);
   };
 
   const handleReportMessage = async (messageId) => {
@@ -245,7 +310,7 @@ export default function App() {
           <div className="modal-card notice-modal" style={{ textAlign: "center" }}>
             <div
               style={{
-                fontSize: 28,
+                fontSize: 32,
                 fontWeight: 900,
                 color: "#ec4899",
                 letterSpacing: "-0.5px",
