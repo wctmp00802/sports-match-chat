@@ -242,16 +242,32 @@ export default function App() {
 
       {showNotice && (
         <div className="modal-backdrop">
-          <div className="modal-card notice-modal">
-            <h3 className="notice-modal-title">안내</h3>
-            <div className="notice-modal-body">
-              <p>안녕하세요.</p>
+          <div className="modal-card notice-modal" style={{ textAlign: "center" }}>
+            <div
+              style={{
+                fontSize: 28,
+                fontWeight: 900,
+                color: "#ec4899",
+                letterSpacing: "-0.5px",
+                marginBottom: 10,
+              }}
+            >
+              🎉 재오픈!
+            </div>
+            <div
+              className="notice-modal-body"
+              style={{ textAlign: "left", lineHeight: 1.6 }}
+            >
+              <p>안녕하세요! 기다려 주셔서 감사합니다.</p>
               <p>
-                본 사이트는 &lt;청소년 유해매체&gt; 관련 법에 의해 익명 1:1 채팅
-                기능을 삭제하고, 익명 게시판과 익명 그룹 채팅 형식으로
-                개편되었습니다.
+                트래픽 초과로 잠시 멈췄던 서버를 새롭게 정비해{" "}
+                <strong>다시 문을 열었습니다.</strong> 이제 공개 라운지와
+                트친소 게시판을 쾌적하게 이용하실 수 있어요.
               </p>
-              <p>이용에 불편을 드려 죄송합니다.</p>
+              <p style={{ fontSize: 12.5, color: "#64748b", marginTop: 8 }}>
+                ※ 청소년 유해매체 관련 법령에 따라 익명 1:1 채팅 대신 익명
+                게시판과 그룹 라운지로 운영됩니다.
+              </p>
             </div>
             <button
               className="btn-pink"
