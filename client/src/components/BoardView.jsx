@@ -335,3 +335,207 @@ export default function BoardView({
               {!post.isMine && post.hasTwitterId && !post.myRequest && (
                 <button
                   className="btn-friend"
+                  onClick={() =>
+                    setOpenFriendForm((prev) => ({
+                      ...prev,
+                      [post.id]: !prev[post.id],
+                    }))
+                  }
+                >
+                  트친 신청
+                </button>
+              )}
+
+              {!post.isMine && post.myRequest?.status === "pending" && (
+                <span className="friend-badge">트친 신청 대기 중</span>
+              )}
+
+              {!post.isMine && post.myRequest?.status === "rejected" && (
+                <span className="friend-badge rejected">신청 거절됨</span>
+              )}
+
+              <button
+                className="text-action"
+                onClick={() =>
+                  setOpenComments((prev) => ({
+                    ...prev,
+                    [post.id]: !prev[post.id],
+                  }))
+                }
+              >
+                댓글 쓰기 ({post.comments.length})
+              </button>
+
+              {post.isMine ? (
+                <>
+                  <button
+                    className="text-action"
+                    onClick={() => {
+                      setEditingPostId(post.id);
+                      setEditDraft(post.content);
+                    }}
+                  >
+                    수정
+                  </button>
+                  <button
+                    className="text-action"
+                    style={{ color: "#dc2626" }}
+                    onClick={() => handleDeletePost(post.id)}
+                  >
+                    삭제
+                  </button>
+                </>
+              ) : (
+                <button className="text-action" onClick={() => handleReport(post.id)}>
+                  신고
+                </button>
+              )}
+            </div>
+
+            {openFriendForm[post.id] && !post.myRequest && (
+              <div className="friend-box">
+                <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}>
+                  작성자가 수락하면 서로의 X(트위터) 아이디가 공개돼요.
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    className="friend-inline-input"
+                    maxLength={16}
+                    value={friendIdDrafts[post.id] || ""}
+                    onChange={(e) =>
+                      setFriendIdDrafts((prev) => ({
+                        ...prev,
+                        [post.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="내 @아이디 입력"
+                  />
+                  <button
+                    className="btn-dark"
+                    style={{ padding: "6px 12px", fontSize: 12.5 }}
+                    onClick={() => handleSendFriendRequest(post.id)}
+                  >
+                    신청
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!post.isMine &&
+              post.myRequest?.status === "accepted" &&
+              post.myRequest.partnerTwitterId && (
+                <div className="friend-matched-box">
+                  <span>
+                    트친 수락됨! <strong>{post.myRequest.partnerTwitterId}</strong>
+                  </span>
+                  <a
+                    className="x-link-btn"
+                    href={`https://x.com/${post.myRequest.partnerTwitterId.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    X 바로가기
+                  </a>
+                </div>
+              )}
+
+            {post.isMine && post.incomingRequests?.length > 0 && (
+              <div className="friend-box">
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0f172a", marginBottom: 6 }}>
+                  받은 트친 신청 ({post.incomingRequests.length})
+                </div>
+                {post.incomingRequests.map((req) => (
+                  <div key={req.id} className="friend-req-row">
+                    {req.status === "pending" ? (
+                      <>
+                        <span style={{ fontSize: 13 }}>
+                          <strong>{req.requesterLabel}</strong>님의 트친 신청
+                        </span>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            className="btn-friend"
+                            onClick={() => handleRespondRequest(post.id, req.id, "accept")}
+                          >
+                            수락
+                          </button>
+                          <button
+                            className="text-action"
+                            onClick={() => handleRespondRequest(post.id, req.id, "reject")}
+                          >
+                            거절
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ fontSize: 13 }}>
+                          <strong>{req.requesterLabel}</strong> ·{" "}
+                          <strong>{req.requesterTwitterId}</strong>
+                        </span>
+                        <a
+                          className="x-link-btn"
+                          href={`https://x.com/${req.requesterTwitterId.replace(/^@/, "")}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          X 바로가기
+                        </a>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {openComments[post.id] && (
+              <div className="comment-box">
+                {post.comments.map((c) => (
+                  <div key={c.id} className="comment-item comment-row">
+                    <span>
+                      <strong>{c.authorLabel}</strong>: {c.content}
+                    </span>
+                    {c.isMine && (
+                      <button
+                        className="text-action"
+                        style={{ fontSize: 11.5, color: "#dc2626" }}
+                        onClick={() => handleDeleteComment(post.id, c.id)}
+                      >
+                        삭제
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                  <input
+                    style={{
+                      flex: 1,
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 8,
+                      padding: "6px 10px",
+                      fontSize: 13,
+                    }}
+                    value={commentDrafts[post.id] || ""}
+                    onChange={(e) =>
+                      setCommentDrafts((prev) => ({
+                        ...prev,
+                        [post.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="댓글을 입력하세요..."
+                  />
+                  <button
+                    className="btn-dark"
+                    style={{ padding: "6px 12px", fontSize: 12.5 }}
+                    onClick={() => handleAddComment(post.id)}
+                  >
+                    등록
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
