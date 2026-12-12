@@ -600,3 +600,36 @@ body {
   align-items: center;
   gap: 8px;
 }
+
+/* 운영 중단 빨간 공지 배너 */
+.shutdown-banner {
+  margin: 12px 0 16px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.28);
+  line-height: 1.55;
+}
+
+.shutdown-title {
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 8px;
+  letter-spacing: -0.2px;
+}
+
+.shutdown-text {
+  font-size: 13.5px;
+  margin: 0 0 6px;
+  color: #fef2f2;
+}
+
+.shutdown-thanks {
+  font-size: 13.5px;
+  font-weight: 700;
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
