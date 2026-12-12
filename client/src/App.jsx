@@ -102,21 +102,6 @@ export default function App() {
         <span className="status-text">접속 중 {onlineCount}명</span>
       </header>
 
-      <div className="shutdown-banner">
-        <div className="shutdown-title">🚨 서비스 운영 중단 안내</div>
-        <p className="shutdown-text">
-          예상보다 많은 분들이 찾아주신 덕분에 무료 서버의 트래픽 한도를 모두
-          소진하여, 아쉽게도 서비스 운영이 중단되었습니다.
-        </p>
-        <p className="shutdown-text">
-          개인이 무료 플랜으로 운영하던 작은 공간이라 비용 부담으로 트래픽 한도를
-          늘리기 어려운 점 너그러이 양해 부탁드립니다.
-        </p>
-        <p className="shutdown-thanks">
-          그동안 이용해 주시고 함께 즐겨주신 모든 분들께 진심으로 감사드립니다!
-        </p>
-      </div>
-
       <nav className="tab-bar">
         <button
           className={`tab-btn ${tab === "LOUNGE" ? "active" : ""}`}
@@ -166,20 +151,55 @@ export default function App() {
 
       {showNotice && (
         <div className="modal-backdrop">
-          <div className="modal-card notice-modal">
-            <h3 className="notice-modal-title">안내</h3>
-            <div className="notice-modal-body">
-              <p>안녕하세요.</p>
+          <div
+            className="modal-card notice-modal"
+            style={{
+              background: "linear-gradient(135deg, #ef4444, #dc2626)",
+              color: "#ffffff",
+              border: "none",
+              boxShadow: "0 10px 28px rgba(220, 38, 38, 0.35)",
+            }}
+          >
+            <h3
+              className="notice-modal-title"
+              style={{ color: "#ffffff", fontSize: 18, fontWeight: 800 }}
+            >
+              🚨 서비스 운영 중단 안내
+            </h3>
+            <div
+              className="notice-modal-body"
+              style={{ color: "#fef2f2", lineHeight: 1.6 }}
+            >
               <p>
-                본 사이트는 &lt;청소년 유해매체&gt; 관련 법에 의해 익명 1:1 채팅
-                기능을 삭제하고, 익명 게시판과 익명 그룹 채팅 형식으로
-                개편되었습니다.
+                예상보다 많은 분들이 찾아주신 덕분에 무료 서버의 트래픽 한도를
+                모두 소진하여, 아쉽게도 서비스 운영이 중단되었습니다.
               </p>
-              <p>이용에 불편을 드려 죄송합니다.</p>
+              <p>
+                개인이 무료 플랜으로 운영하던 작은 공간이라 비용 부담으로 트래픽
+                한도를 늘리기 어려운 점 너그러이 양해 부탁드립니다.
+              </p>
+              <p
+                style={{
+                  color: "#ffffff",
+                  fontWeight: 700,
+                  marginTop: 12,
+                  paddingTop: 10,
+                  borderTop: "1px solid rgba(255, 255, 255, 0.25)",
+                }}
+              >
+                그동안 이용해 주시고 함께 즐겨주신 모든 분들께 진심으로
+                감사드립니다!
+              </p>
             </div>
             <button
               className="btn-pink"
-              style={{ marginTop: 18, padding: "12px" }}
+              style={{
+                marginTop: 18,
+                padding: "12px",
+                background: "#ffffff",
+                color: "#dc2626",
+                fontWeight: 800,
+              }}
               onClick={() => setShowNotice(false)}
             >
               확인
